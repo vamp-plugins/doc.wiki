@@ -216,6 +216,11 @@ The difference between `FixedSampleRate` and `VariableSampleRate` is more signif
 
 A feature may also have a duration, stored in the `duration` field of the feature structure. If this duration is present, the `hasDuration` field of the feature must be set to true. Duration is always explicit; unlike the timestamp, it cannot be calculated implicitly. The `Feature` struct constructor initialises `hasDuration` to false, so you do not have to set it unless you need it. (Duration was added to the feature in version 2.0 of the Vamp API and SDK; version 1 plugins have no way to specify this property.)
 
+### Rules of Thumb for Choosing Sample Types
+
+ * If your output returns things that are always regularly-spaced in time, _and_ there is one such thing returned for every process block, _and_ the calculation is causal so that results are available immediately, _and_ there is no latency added beyond the length of the processing block, _then_ you probably want to use `OneSamplePerStep` sample type and omit the feature timestamps.
+ * If your output returns things that are regularly-spaced in time but the other limitations above are not true, use `FixedSampleRate` sample type, set the output sample rate to the (perhaps fractional) number of returned features per second, and provide a timestamp with each feature.
+ * If your output returns anything else, use `VariableSampleRate` sample type, set the output sample rate to zero unless you know better, and provide a timestamp with each feature.
 
 > ### Examples
 >
