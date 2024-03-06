@@ -1,6 +1,6 @@
 # The Vamp Audio Analysis Plugin API: A Programmer's Guide
 
-* _This page is an updated version of the [PDF guide accompanying the v2.0 SDK](https://vamp-plugins.org/guide.pdf)._
+* _This page is a lightly updated version of the [PDF guide accompanying the v2.0 SDK](https://vamp-plugins.org/guide.pdf)._
 * _This page freely mixes abstract API concepts with concrete C++ classes from the original Vamp plugin SDK. If you are using some other SDK, many of the details may not apply. The concepts and diagrams should still be of interest._
 
 ## 1. Overview
