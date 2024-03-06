@@ -1,3 +1,3 @@
-# Developer documentation for the Vamp plugin API and SDKs
+# Vamp plugin and host developer documentation
 
 * [[Programmers Guide]]
