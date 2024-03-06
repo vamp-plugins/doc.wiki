@@ -8,7 +8,7 @@ A Vamp plugin is a chunk of compiled program code that carries out analysis of a
 
 Vamp plugins are distributed in shared library files with extension `.dll`, `.so`, or `.dylib` depending on the platform, with one or more plugins in each library. A plugin is usually identified to the computer using the shared library name plus a short text identifier naming the plugin within the library. The plugin cannot be used on its own, but only with a conforming “host” application which loads the plugin from its shared library and calls functions within the plugin code to configure it, supply it with data, and run it.
 
-![](https://github.com/vamp-plugins/doc/blob/main/drawings/overview.processed.png)
+![Block diagram of Vamp plugin. Audio tracks feeding into a plugin which emits multiple possible output types: points, values, and grids.](https://github.com/vamp-plugins/doc/blob/main/drawings/overview.working.50.png)
 
 Plugins are not supplied with the whole of their audio input at once, but instead are fed it as a series of short blocks: in this respect they resemble real-time audio processing plugins, but in all other respects they are executed “off-line”, meaning that they are not expected to run in real-time and are not obliged to return features as they occur.
 
@@ -59,3 +59,80 @@ A plugin may also have a set of pre-defined configurations that can be offered t
 10. A list of **program names**. See _Programs_ below.
 
 11. Implementations of standard functions that **retrieve** the **current program name** and **select a new program**. The C++ base class provides virtual methods to override for these.
+
+### Base classes
+
+The Vamp SDK contains one class from which plugin implementation classes should be derived. This class, `Plugin`, exposes pure virtual methods for most of the accessor and action functions that a plugin class needs to implement. Those that are not directly defined in `Plugin` are themselves inherited from a further class called `PluginBase`, which contains virtual methods for things that are not specific to the output structures used in Vamp – plugin name, maker, parameters, program names, etc. These classes, like everything in the SDK, are found in the `Vamp` namespace.
+
+The `Plugin` and `PluginBase` classes also contain a number of data classes that are used when returning bundles of information about features (`Feature`, `FeatureList`, `FeatureSet`), outputs (`OutputDescriptor`), parameters (`ParameterDescriptor`) and so on. These will be referred to in the appropriate sections of this document.
+
+## 3. Identifiers, Names and Descriptions
+
+Vamp uses a combination of “identifier”, “name” and “description” strings to describe several sorts of object. Most obviously, the plugin itself must implement `getIdentifier`, `getName` and `getDescription` methods (inheriting from pure virtual methods in `PluginBase`) that return textual information about the plugin. Similar data are included as public data members in the `ParameterDescriptor` and `OutputDescriptor` classes.
+
+In all of these cases, the purposes of the three strings are:
+
+* **identifier** – This should contain a short string that the host can use to refer to the object, within the immediate surrounding scope. That is, the plugin identifier needs to be unique within the plugin's library; an output descriptor's identifier needs to be unique among output descriptors for the plugin; similarly for parameter descriptors. Identifiers are very limited in the characters they may include: upper and lower case ASCII alphabetical characters, digits 0 to 9, and the dash (“-”) and underscore (“_”) characters only.
+
+* **name** – This is a text that may be shown to the user by the host as the normal label for the object.
+
+* **description** – This is optional, and may contain extra text to describe the purpose of the object in a way that adds to the information in the name. Hosts that show the description to the user will normally do so in addition to the name, so it should not duplicate information already in the name.
+
+
+### Categories
+
+The Vamp API itself does not provide any way for the host to categorise plugins by type or purpose. However, the host extension classes in the SDK do include a method to load plugin categories from category files (with `.cat` extension) that may be found in the Vamp plugin load path alongside the plugin libraries. These are text files which contain lines of the form
+
+```
+vamp:libraryname:pluginidentifier::category
+```
+
+The category string is a series of category names separated by “ > ”, which describe a possibly multi-level path into a category tree. For example,
+
+```
+vamp:vamp-example-plugins:percussiononsets::Time > Onsets
+```
+
+## 4. Inputs
+
+The input to a Vamp plugin is audio data, with one or more channels. The audio is non-interleaved, so the plugin receives a set of pointers to data, one per channel. The plugin can specify how many channels it will accept using its `getMinChannelCount` and `getMaxChannelCount` methods.
+
+The number of channels, as well as the _block size_ and _step size_ that will be used when running the plugin, are fixed when the plugin's `initalise` method is called.
+
+```
+bool initialise(size_t inputChannels, size_t stepSize, size_t blockSize);
+```
+
+If the plugin finds the values supplied to `initialise` unacceptable, it should return `false` to indicate that initialisation has failed.
+
+After initialisation, to supply audio data and run the plugin, the host calls the plugin's `process` method repeatedly. The `process` method receives a set of input pointers, and a timestamp.
+
+```
+FeatureSet process(const float *const *inputBuffers, RealTime timestamp);
+```
+
+Each time `process` is called, it is passed a single block of audio of size in samples equal to the block size that was passed to `initialise`. The difference in sample count between the input to one process call and that to the next is equal to the step size.
+
+As with channel count, the plugin can influence the step and block size by returning its desired values through its `getPreferredStepSize` and `getPreferredBlockSize` methods; unlike channel count, the preferred step and block size are only hints, so you should always check the actual values used in `initialise` if they are important to your code. You don't have to specify a preference for these if you don't want to: return zero for the host to use its defaults, and see _Default Step and Block Sizes_ below.
+
+The audio may be provided in either _time domain_ or _frequency domain_ form. Time domain audio input is conventional PCM sampled digital audio with a floating-point sample type; frequency domain input is the result of applying a windowed short-time Fourier transform to each input block. The input domain is specified by the plugin using its `getInputDomain` method.
+
+> ### Examples
+>
+> **Note onset detector.** The input domain and preferred step and block sizes are likely to depend on the method used for onset detection. The example plugin in the SDK requires frequency-domain input and can in theory handle any input step or block size. In practice it declares a preference for block size and expects the host to set the step size to something sensible accordingly.
+>
+> **Chromagram.** The constant Q transform used for a chromagram needs, as input, the result of a short-time Fourier transform whose size depends on the sample rate, Q factor, and minimum output frequency of the constant Q transform. The chromagram plugin can therefore ask for a frequency-domain input, and make its preferred block size depend on the sample rate it was constructed with and on its bins-per-octave parameter. (See also _What Can Depend on a Parameter?_ below.) It can not accept a different block size, and its initialise function will fail if provided with one. It may reasonably choose to leave the preferred step size unspecified.
+>
+> **Amplitude follower.** This time-domain method is likely to work with any input step and block size, and so will probably leave them unspecified.
+
+### Time Domain Input
+
+When a plugin requests time domain input, the host divides the audio input stream up into a series of blocks of equal size, and feeds one to each successive call to `process`. The `process` call may then return features derived from that audio input block, according to its whim. The `inputBuffers` argument to `process` will point to one array of floats for each input channel. For example, `inputBuffers[0][blockSize-1]` will be the last audio sample in the current block for the first input channel.
+
+When all of the audio data has been supplied, the host calls `getRemainingFeatures`, and the plugin returns any features that are now known and not yet been returned from earlier `process` calls.
+
+![Diagram showing time-domain audio input, divided into fixed-size non-overlapping blocks, and audio feature outputs from a Vamp plugin.](https://github.com/vamp-plugins/doc/blob/main/drawings/time-domain.unlabelled.50.png)
+
+When supplying time domain input, it is most usual for the step size to be equal to the block size as shown above. This means that the plugin is receiving every sample in the audio input exactly once, in a series of contiguous blocks of data. This does not have to be the case – the plugin can return a different value for `getPreferredStepSize` to that returned from `getPreferredBlockSize` if for any reason it would prefer to receive overlapping or non-contiguous blocks.
+
+Vamp currently makes no provision for partial input blocks. If the audio input ends in the middle of a block, the host will fill the block with zero values up to the block size.
