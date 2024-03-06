@@ -228,3 +228,58 @@ A feature may also have a duration, stored in the `duration` field of the featur
 > **Chromagram.** If the chromagram plugin demands frequency domain input with a block size equal to the expected FFT size for its constant Q transform, then `OneSamplePerStep` is the natural sampleType for the chroma data output, because one column of output data is produced for every input block.
 >
 > **Amplitude follower.** The output `sampleType` may depend on the processing method, but as with the onset detector's detection function output, `OneSamplePerStep` or `FixedSampleRate` is likely.
+
+
+## 6. Configuration
+
+### Parameters
+
+The principal method for users and hosts to adjust the working of a Vamp plugins is via parameters. A parameter is a named value that may be set (and retrieved) by the host at any point between instantiation and initialisation of the plugin.
+
+The plugin must provide a `getParameterDescriptors` method, which returns a list of `ParameterDescriptor` objects describing the available parameters of the plugin. The host refers to a parameter using the identifier given in its descriptor, and the plugin must provide `getParameter` and `setParameter` methods to retrieve and set the current value of the parameter.
+
+Parameter values for Vamp plugins are always floating-point numbers. The parameter descriptor must provide limits for the permissible values through its `minValue` and `maxValue` fields. It may also provide a quantization for values, through its `isQuantized` and `quantizeStep` fields; if, for example, a parameter has `isQuantized` set to true and `quantizeStep` is set to 1.0f, then the host will only provide integer values for this parameter (or, strictly, floating point values that are the closest to integers). The descriptor may also include names to be associated with the quantize steps for a quantized parameter through its `valueNames` field: a graphical host may use these names to offer the user a list of named options instead of a numeric entry field or controller for the parameter.
+
+### Programs
+
+Some plugins may have combinations of parameters that are known to be effective for particular sorts of tasks. For example, an onset detector may have certain parameter settings that work well for music with only soft onsets, other parameters that work well with percussive onsets, and so on. This things can be encapsulated to some degree using _programs_. A program is simply a name that a host may select or query, such that at most one program may be active at once.
+
+A plugin that supports programs should provide a `getProgramNames` method that returns the names of all known programs, a `getCurrentProgram` method that returns the name of the currently selected program if any (or an empty string otherwise), and a `selectProgram` method that configures the plugin for the given program. The plugin is free to rewrite its own parameter values when a new program is selected; it's the host's responsibility to read the new parameter values afterwards if necessary.
+
+### What Can Depend on a Parameter?
+
+One difference between Vamp plugins and most real-time audio processing plugin APIs is that the Vamp plugin may need to make significant aspects of its inputs and outputs dependent upon the parameters used to configure it.
+
+For this reason, a Vamp plugin must be completely configured by the host, with its parameters and programs set, before it is initialised; the parameters cannot be changed afterwards. Furthermore, some properties of the plugin can depend on the values passed in to the `initialise` function, so the host must query these again after initialisation but before calling `process`.
+
+A plugin may change the following at any time, up to and including during its `initialise` function:
+
+* The `sampleType` and `sampleRate` for an output (in the `OutputDescriptor` as returned from `getOutputDescriptors`).
+* The number of bin values a feature associated with an output may have (`hasFixedBinCount`, `binCount`, and `binNames` in the `OutputDescriptor`).
+* The extents of values taken by features associated with an output (`hasKnownExtents`, `minValue`, `maxValue`, `isQuantized` and `quantizeStep` in the `OutputDescriptor`).
+* The units of values taken by features associated with an output (`unit` in the `OutputDescriptor`).
+
+In addition, the plugin may change its mind about the following at any point before `initialise` has been called:
+
+* Its preferred input step size and block size (returned from `getPreferredStepSize` and `getPreferredBlockSize`).
+
+Although a plugin may change these properties after construction, it should not do so unless it is necessary. The plugin should ensure that these properties have plausible default values right from the moment of construction, so that the host can make reasonable observations about the default or likely behaviour of the plugin without needing to initalise it. If the host does not in fact change any parameters or programs, and supplies the plugin with its preferred step and block size, then any values it has already queried from the plugin should remain valid after initialisation.
+
+The plugin may _not_ change any of the following after construction:
+
+* Its total number of outputs.
+* The minimum and maximum number of audio input channels it accepts.
+* The input domain it requires audio to be supplied in.
+* The set of available parameters returned through `getParameterDescriptors`, nor anything in any of the `ParameterDescriptors` themselves.
+* The set of available programs returned through `getPrograms`.
+* Any other descriptive data, such as the identifier, name or description text for the plugin itself or for any of its parameters or outputs.
+
+> ### Example
+>
+> **Chromagram.** The chromagram plugin produces a series of columns of output data, with each column containing a certain number of constant Q (pitch) bins spanning a range of an octave.
+>
+> It is desirable to make the bins-per-octave value for the chromagram adjustable as a parameter. This means that the number of bin values declared for each output feature should be variable depending on the state of the plugin parameters.
+>
+> Also, the processing block size for the chromagram depends upon factors including the bins-per-octave value, as well as on the input sample rate. This means that the preferred block size for the plugin should be variable depending on the sample rate given at construction time, as well as on the plugin parameters. Similarly if the plugin chooses to declare any `FixedSampleRate` outputs, that rate will also likely depend on the processing block size and therefore on the input sample rate and plugin parameters.
+>
+> Finally, it is useful to offer column normalization as an option in the plugin, selectable through a parameter. For this to be possible, the extents of feature values should also be variable depending on plugin parameters.
