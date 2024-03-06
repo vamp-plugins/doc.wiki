@@ -215,3 +215,16 @@ The `hasTimestamp` field in the feature structure is only significant when using
 The difference between `FixedSampleRate` and `VariableSampleRate` is more significant than it may at first appear. An output whose sample type is `FixedSampleRate` can be said to be “dense” and, for example, may be plotted naturally on a grid if it has a constant number of output bins. An output whose sample type is `VariableSampleRate` is in principle sparse, may need a different representation, and may be treated differently by a host – even if its features are in fact evenly spaced in time.
 
 A feature may also have a duration, stored in the `duration` field of the feature structure. If this duration is present, the `hasDuration` field of the feature must be set to true. Duration is always explicit; unlike the timestamp, it cannot be calculated implicitly. The `Feature` struct constructor initialises `hasDuration` to false, so you do not have to set it unless you need it. (Duration was added to the feature in version 2.0 of the Vamp API and SDK; version 1 plugins have no way to specify this property.)
+
+
+> ### Examples
+>
+> **Note onset detector.** Our onset detector as described has two outputs, one for the note onsets and the other for a function describing the likelihood that there is a note onset in a given block of audio. One thing to observe here is that the note onsets should be the first output, so that a host which defaults to using the first available output will get the results it expects, given the stated purpose of the plugin.
+>
+> The note onsets output is most likely to have `VariableSampleRate`, with each feature timestamped explicitly with the estimated note onset position. If the plugin's detection method has a limited resolution in audio samples (for example if it can only detect whether an onset happened “during this block” but not where exactly within the block), then the plugin may also wish to report that by setting the `sampleRate` field of its output descriptor.
+>
+> The onset detection function output could use either `OneSamplePerStep` or `FixedSampleRate`. If the detection function is always calculated directly from the input data block given to the process call, and thus results in one result for each input block, then `OneSamplePerStep` is the natural sample type. If the input block is subdivided within the plugin for analysis purposes, or the processing block size is otherwise different from the input block size, then it may use `FixedSampleRate`, giving the input sample rate divided by the processing block size as the output's `sampleRate`.
+>
+> **Chromagram.** If the chromagram plugin demands frequency domain input with a block size equal to the expected FFT size for its constant Q transform, then `OneSamplePerStep` is the natural sampleType for the chroma data output, because one column of output data is produced for every input block.
+>
+> **Amplitude follower.** The output `sampleType` may depend on the processing method, but as with the onset detector's detection function output, `OneSamplePerStep` or `FixedSampleRate` is likely.
