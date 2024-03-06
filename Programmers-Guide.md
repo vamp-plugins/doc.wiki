@@ -131,8 +131,39 @@ When a plugin requests time domain input, the host divides the audio input strea
 
 When all of the audio data has been supplied, the host calls `getRemainingFeatures`, and the plugin returns any features that are now known and not yet been returned from earlier `process` calls.
 
-![Diagram showing time-domain audio input, divided into fixed-size non-overlapping blocks, and audio feature outputs from a Vamp plugin.](https://github.com/vamp-plugins/doc/blob/main/drawings/time-domain.unlabelled.50.png)
+![Diagram showing time domain audio input, divided into fixed-size non-overlapping blocks, and audio feature outputs from a Vamp plugin.](https://github.com/vamp-plugins/doc/blob/main/drawings/time-domain.unlabelled.50.png)
 
 When supplying time domain input, it is most usual for the step size to be equal to the block size as shown above. This means that the plugin is receiving every sample in the audio input exactly once, in a series of contiguous blocks of data. This does not have to be the case – the plugin can return a different value for `getPreferredStepSize` to that returned from `getPreferredBlockSize` if for any reason it would prefer to receive overlapping or non-contiguous blocks.
 
 Vamp currently makes no provision for partial input blocks. If the audio input ends in the middle of a block, the host will fill the block with zero values up to the block size.
+
+### Frequency Domain input
+
+![Diagram showing frequency domain audio input, with overlapping blocks pre-processed by the host using windowed short-time Fourier transforms.](https://github.com/vamp-plugins/doc/blob/main/drawings/frequency-domain.unlabelled.50.png)
+
+### Frequency Domain Input
+
+If the plugin requests frequency domain input, each block of audio input is processed by the host using a windowed short time Fourier transform before being supplied to the `process` function.
+
+In this situation, it is most usual for the input blocks to overlap – that is, for the step size to be half of the block size, or less. This is because the original time-domain data needs to be shaped using a cosine or similar window before the Fourier transform is applied, in order to avoid generating spectral noise because of the discontinuities at the edges of the input blocks. This windowing is the host's responsibility, but the plugin needs to be aware that it will happen so that it can choose sensible preferred step and block sizes.
+
+The plugin does not get any control over what shape of window is used, or any other details of the time- to frequency-domain processing apart from the step and block size. If more control is needed, you will need to ask for time domain input and carry out the processing in the plugin instead.
+
+When receiving frequency domain input, the `inputBuffers` argument to `process` will point to one array of floats for each input channel as for time domain input, but the arrays of float have a particular layout. Each channel contains `blockSize+2` floats, which are alternately real and imaginary components of the
+Fourier transform's complex output bins.
+
+For example:
+
+* `inputBuffers[0][0]` and `inputBuffers[0][1]` contain the real and imaginary components of the DC bin for this block in the first input channel. The imaginary component for this bin should be zero.
+* `inputBuffers[0][2]` and `inputBuffers[0][3]` contain the real and imaginary components of the bin with frequency `sampleRate / blockSize` for the first input channel.
+* `inputBuffers[0][blockSize]` and `inputBuffers[0][blockSize+1]` contain the real and imaginary components of the bin with “Nyquist” frequency `sampleRate / 2`. Again, this imaginary component should be zero.
+
+### Default Step and Block Sizes
+
+If the plugin does not care about either the step or block size, it should return zero as its preference.
+
+If the plugin returns zero as its block size preference, the host will pick a block size that is practical for its own processing purposes. For time domain inputs this could reasonably be almost anything, from relatively small (e.g. 512) to huge (e.g. the length in sample frames of the entire audio file that the host is processing). For frequency domain inputs of course the host can reasonably be expected to use some block size that is generally considered appropriate for block-by-block short-time Fourier transform processing, such as 1024 or 2048.
+
+If the plugin returns zero as its step size preference, the host will typically use a step size equal to the block size for time domain inputs, or half the block size for frequency domain inputs.
+
+In either case, the host may alternatively offer the choice of step or block size to the user.
