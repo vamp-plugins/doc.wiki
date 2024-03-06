@@ -252,20 +252,20 @@ One difference between Vamp plugins and most real-time audio processing plugin A
 
 For this reason, a Vamp plugin must be completely configured by the host, with its parameters and programs set, before it is initialised; the parameters cannot be changed afterwards. Furthermore, some properties of the plugin can depend on the values passed in to the `initialise` function, so the host must query these again after initialisation but before calling `process`.
 
-A plugin may change the following at any time, up to and including during its `initialise` function:
+**A plugin may change the following at any time, up to and including during its `initialise` function:**
 
 * The `sampleType` and `sampleRate` for an output (in the `OutputDescriptor` as returned from `getOutputDescriptors`).
 * The number of bin values a feature associated with an output may have (`hasFixedBinCount`, `binCount`, and `binNames` in the `OutputDescriptor`).
 * The extents of values taken by features associated with an output (`hasKnownExtents`, `minValue`, `maxValue`, `isQuantized` and `quantizeStep` in the `OutputDescriptor`).
 * The units of values taken by features associated with an output (`unit` in the `OutputDescriptor`).
 
-In addition, the plugin may change its mind about the following at any point before `initialise` has been called:
+**In addition, the plugin may change its mind about the following at any point before `initialise` has been called:**
 
 * Its preferred input step size and block size (returned from `getPreferredStepSize` and `getPreferredBlockSize`).
 
 Although a plugin may change these properties after construction, it should not do so unless it is necessary. The plugin should ensure that these properties have plausible default values right from the moment of construction, so that the host can make reasonable observations about the default or likely behaviour of the plugin without needing to initalise it. If the host does not in fact change any parameters or programs, and supplies the plugin with its preferred step and block size, then any values it has already queried from the plugin should remain valid after initialisation.
 
-The plugin may _not_ change any of the following after construction:
+**The plugin may _not_ change any of the following after construction:**
 
 * Its total number of outputs.
 * The minimum and maximum number of audio input channels it accepts.
