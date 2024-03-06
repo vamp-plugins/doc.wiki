@@ -1,5 +1,7 @@
 # The Vamp Audio Analysis Plugin API: A Programmer's Guide
 
+_This page is in preparation. Read the original PDF at [Programmers Guide](https://vamp-plugins.org/guide.pdf)_
+
 ## 1. Overview
 
 A Vamp plugin is a chunk of compiled program code that carries out analysis of a digital audio signal, returning results in some form other than an audio signal. These results are often called _audio features_.
