@@ -137,11 +137,9 @@ When supplying time domain input, it is most usual for the step size to be equal
 
 Vamp currently makes no provision for partial input blocks. If the audio input ends in the middle of a block, the host will fill the block with zero values up to the block size.
 
-### Frequency Domain input
+### Frequency Domain Input
 
 ![Diagram showing frequency domain audio input, with overlapping blocks pre-processed by the host using windowed short-time Fourier transforms.](https://github.com/vamp-plugins/doc/blob/main/drawings/frequency-domain.unlabelled.50.png)
-
-### Frequency Domain Input
 
 If the plugin requests frequency domain input, each block of audio input is processed by the host using a windowed short time Fourier transform before being supplied to the `process` function.
 
@@ -167,3 +165,17 @@ If the plugin returns zero as its block size preference, the host will pick a bl
 If the plugin returns zero as its step size preference, the host will typically use a step size equal to the block size for time domain inputs, or half the block size for frequency domain inputs.
 
 In either case, the host may alternatively offer the choice of step or block size to the user.
+
+## 5. Outputs
+
+### Feature Structure
+
+A plugin may return features in two places: from the process call, and from getRemainingFeatures. The process call is made repeatedly to provide the plugin with input data; see “Input” above. When all of the input has been consumed, getRemainingFeatures is called once, and the plugin should return any other features that it has computed or can now compute but has not yet returned.
+
+![Diagram showing possible feature structures at the outputs of a Vamp plugin.](https://github.com/vamp-plugins/doc/blob/main/drawings/feature-structures.working2.50.png)
+
+The return type from `process` and `getRemainingFeatures` is called `FeatureSet`. This is an STL map whose key is an output number and whose value is a `FeatureList`, which is an STL vector of `Feature` objects. The use of a `FeatureList` allows the plugin to return features with more than one timestamp from a single process call, or to return all features for the entire audio input in a single `FeatureSet` from `getRemainingFeatures`.
+
+A `Feature` has an optional timestamp and duration (see “Sample Types and Timestamps”, below), a vector of zero or more values, and an optional label. Note that even a `Feature` with zero values, no timestamp, and no label could still be a valid feature; it may indicate that “something happened in the block of audio passed to this process call”, with the interpretation of “something” depending on which output of the plugin was returning the feature.
+
+A lot about the interpretation of returned features depends on which output the feature is associated with. A plugin has a fixed number of outputs, and it must provide a `getOutputDescriptors` method that returns data about all of them, as a vector of `OutputDescriptor` objects. The descriptor with index zero in this vector contains information about the output whose values are found with a key of zero in the feature sets returned by the plugin, and so on.
