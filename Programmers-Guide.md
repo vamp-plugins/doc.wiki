@@ -180,3 +180,38 @@ The return type from `process` and `getRemainingFeatures` is called `FeatureSet`
 A `Feature` has an optional timestamp and duration (see “Sample Types and Timestamps”, below), a vector of zero or more values, and an optional label. Note that even a `Feature` with zero values, no timestamp, and no label could still be a valid feature; it may indicate that “something happened in the block of audio passed to this process call”, with the interpretation of “something” depending on which output of the plugin was returning the feature.
 
 A lot about the interpretation of returned features depends on which output the feature is associated with. A plugin has a fixed number of outputs, and it must provide a `getOutputDescriptors` method that returns data about all of them, as a vector of `OutputDescriptor` objects. The descriptor with index zero in this vector contains information about the output whose values are found with a key of zero in the feature sets returned by the plugin, and so on.
+
+
+### Output Descriptors
+
+For a plugin to be of any use, it must provide at least one `OutputDescriptor` (that is, have at least one output). This contains all of the information provided by the plugin about the “meaning” of values associated with an output of the plugin. `OutputDescriptors` for all of the plugin's outputs, in order, must be returned by a call to `getOutputDescriptors`.
+
+The `OutputDescriptor` contains:
+
+* The identifier, name and description of this output (see _Identifiers, Names and Descriptions_ above).
+* Optionally, the unit (as a string) of all of the values associated with this output.
+* Optionally, the number of value “bins” that features associated with this output have (via `hasFixedBinCount` and `binCount`). The bin count might be zero for “time only” features like the simple onset detector, one for “time and value” features like an amplitude tracker, or many for “column” features like a chromagram that have a series of a fixed number of values in each feature. Some features might have a variable number of values, and they will need to leave `hasFixedBinCount` false.
+* Optionally, if `hasFixedBinCount` is true, names for the value bins (in `binNames`). For example, a chromagram plugin might have bin names describing the frequencies whose strengths are represented in the bin values.
+* Optionally, the extents for values associated with this output (i.e. their minimum and maximum values), via `hasKnownExtents`, `minValue` and `maxValue`. Like the unit, these apply to values in all bins, if the output has more than one bin.
+* Optionally, the quantization of the values associated with this output, via `isQuantized` and `quantizeStep`. A feature whose values can only fall within a certain subset of real numbers (for example, a feature whose values are always integers) may wish to set these. They are analogous to the quantization for parameters described in _Parameters_ below, except that it is not possible to associate names with the quantize steps as it is for parameters.
+* The sample type and rate for the output, via `sampleType` and `sampleRate`. See _Sample Types and Timestamps_ below for discussion of these.
+* Whether the features associated with this output are expected to have durations (via `hasDuration`). (This field was added to the `OutputDescriptor` in version 2.0 of the Vamp API and SDK.) See _Sample Types and Timestamps_ below for discussion of this.
+
+
+### Sample Types and Timestamps
+
+Every feature that is returned from a Vamp plugin has a time associated with it. This is the time at which the feature is considered to “start”, as a fractional number of seconds since the start of the audio input.
+
+The time may be explicit – stored in the timestamp of the feature structure itself – or implicit – omitted from the feature itself and instead deduced by the host on the basis of the sample type and rate defined for the output in which the feature is returned. Whether the time is implicit or explicit depends on the `sampleType` field of the output and the `hasTimestamp` field of the feature.
+
+The permitted `sampleType` values for an output are:
+
+* **`OneSamplePerStep`** – Implicit time. The effective time of any feature returned by process for that output is the same as the time that was passed in to the process function by the host. The plugin should not set a timestamp on the output feature, and should set the feature's `hasTimestamp` field to false. The host should not read the timestamp from the output feature, even if the feature's `hasTimestamp` field is erroneously found to be true. Any features returned from `getRemainingFeatures` will all be effectively timed to the end of the input audio.
+* **`FixedSampleRate`** – Implicit or explicit time. If the output feature's `hasTimestamp` field is true, the host should read and use the output feature's timestamp. The host may round the timestamp according to the sample rate given in the output descriptor's `sampleRate` field (which must be non-zero). If the feature's `hasTimestamp` field is false, its time will be implicitly calculated by incrementing the time of the previous feature according to the sample rate.
+* **`VariableSampleRate`** – Explicit time. The time of each feature is returned in the timestamp of the feature, and the feature's `hasTimestamp` field must be set to true. The feature may have a “resolution” given by the `sampleRate` value for that output, but the host may ignore it. The `sampleRate` should be zero if there is no sensible resolution.
+
+The `hasTimestamp` field in the feature structure is only significant when using `FixedSampleRate`. If the sample type is `VariableSampleRate`, the host must always read and use the timestamp; if the sample type is `OneSamplePerStep`, the host should never read the timestamp.
+
+The difference between `FixedSampleRate` and `VariableSampleRate` is more significant than it may at first appear. An output whose sample type is `FixedSampleRate` can be said to be “dense” and, for example, may be plotted naturally on a grid if it has a constant number of output bins. An output whose sample type is `VariableSampleRate` is in principle sparse, may need a different representation, and may be treated differently by a host – even if its features are in fact evenly spaced in time.
+
+A feature may also have a duration, stored in the `duration` field of the feature structure. If this duration is present, the `hasDuration` field of the feature must be set to true. Duration is always explicit; unlike the timestamp, it cannot be calculated implicitly. The `Feature` struct constructor initialises `hasDuration` to false, so you do not have to set it unless you need it. (Duration was added to the feature in version 2.0 of the Vamp API and SDK; version 1 plugins have no way to specify this property.)
